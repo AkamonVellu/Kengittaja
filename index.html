@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Kengittäjäveto</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<script>
+/* ====== ASETUS: liitä tähän Apps Script -verkkosovelluksen osoite (päättyy /exec). Katso OHJE.md. ====== */
+var API_URL = "";
+</script>
+<style>
+/* Layout: tallin kortit vasemmalla, keltainen vetokuponki oikealla. Kertoimet tototaulun laattoina. */
+:root{
+  --bg:#eef1ec; --surface:#fbfcfa; --ink:#15211b; --muted:#56655d; --line:#cfd6ce;
+  --accent:#17694a; --accent-ink:#ffffff;
+  --tile-bg:#15211b; --tile-fg:#ffd257;
+  --slip:#fff6d1; --slip-line:#d9c98a;
+  --win:#17694a; --loss:#b93a2b;
+  --f-display:"Bricolage Grotesque","Trebuchet MS",system-ui,sans-serif;
+  --f-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#101613; --surface:#18211c; --ink:#e9efe9; --muted:#93a39a; --line:#2c3a32;
+    --accent:#5fcf9a; --accent-ink:#0c1a13;
+    --tile-bg:#050807; --tile-fg:#ffcf4a;
+    --slip:#25271a; --slip-line:#55532f;
+    --win:#5fcf9a; --loss:#ff8a7a;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.5}
+img{max-width:100%}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 16px 64px;display:flex;flex-direction:column;gap:28px}
+header.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px}
+h1{font-family:var(--f-display);font-weight:700;font-size:clamp(2rem,6vw,3rem);line-height:1;margin:0;letter-spacing:-0.02em}
+.tag{color:var(--muted);margin:0;max-width:52ch}
+#hero{width:100%;max-height:340px;object-fit:cover;border-radius:6px;display:block}
+h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;margin:0;text-wrap:balance}
+h3{font-family:var(--f-display);font-weight:500;font-size:1.15rem;margin:0}
+.label{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}
+.col{display:flex;flex-direction:column;gap:28px;min-width:0}
+.sec{display:flex;flex-direction:column;gap:12px;min-width:0}
+.side{position:sticky;top:16px}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.side{position:static}}
+.notice{border:1px solid var(--line);background:var(--surface);padding:10px 14px;border-radius:6px;font-size:.92rem}
+.notice.warn{border-color:var(--loss)}
+.meta{color:var(--muted);font-size:.92rem;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.pill{font-size:.75rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.pill.open{border-color:var(--accent);color:var(--accent)}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.pos{color:var(--win)} .neg{color:var(--loss)}
+p{margin:0}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.card.won{border-color:var(--win);box-shadow:0 0 0 2px var(--win)}
+.card.lost{opacity:.6}
+.pic{aspect-ratio:4/3;background:var(--tile-bg);color:var(--tile-fg);display:flex;align-items:center;justify-content:center;font-family:var(--f-display);font-weight:700;font-size:4rem}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.body{padding:14px;display:flex;flex-direction:column;gap:10px;flex:1}
+.body p{overflow-wrap:anywhere;font-size:.95rem}
+.odds{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto}
+.tile{font-family:var(--f-mono);font-weight:700;font-variant-numeric:tabular-nums;background:var(--tile-bg);color:var(--tile-fg);padding:5px 10px;border-radius:4px;min-width:3.8em;text-align:center}
+.small{color:var(--muted);font-size:.85rem}
+
+button{font:inherit;cursor:pointer}
+button.b{font-weight:600;border-radius:6px;padding:8px 14px;background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent)}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+button.ghost{border-radius:6px;background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500;padding:5px 10px;font-size:.88rem}
+button.ghost:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;min-width:0}
+form{display:flex;flex-direction:column;gap:12px}
+.field{display:flex;flex-direction:column;gap:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.slip{background:var(--slip);border:1px solid var(--slip-line);border-radius:4px;padding:18px 16px 16px;display:flex;flex-direction:column;gap:12px;position:relative}
+.slip::before{content:"";position:absolute;left:10px;right:10px;top:6px;border-top:2px dotted var(--slip-line)}
+.slip input,.slip select{background:var(--bg)}
+.pick{font-weight:600}
+.sum{display:flex;justify-content:space-between;gap:12px;font-size:.92rem}
+.msg{font-size:.9rem;min-height:1.4em}
+.msg.err{color:var(--loss)}
+
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;padding:4px 6px;border-bottom:1px solid var(--line)}
+td{padding:7px 6px;border-bottom:1px solid var(--line)}
+td.r,th.r{text-align:right}
+.pay{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pay li{display:flex;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+.rules{color:var(--muted);font-size:.92rem;max-width:65ch;margin:0;padding-left:1.2em}
+.gate{max-width:420px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Kengittäjäveto</h1>
+    <p class="tag">Jokaiselle hevoselle löytyy kengittäjä. Omalla tuloksella ei ole väliä, kunhan on kaveria parempi.</p>
+  </header>
+  <img id="hero" src="kuvat/hero.jpg" alt="" hidden onload="this.hidden=false">
+
+  <div id="notice" class="notice" hidden></div>
+
+  <section id="gate" class="sec gate" hidden>
+    <h2>Porukan koodi</h2>
+    <p class="small">Sivu on vain kengittäjille. Koodin saat porukan ryhmästä.</p>
+    <form id="gate-form" autocomplete="off">
+      <input id="gate-code" aria-label="Porukan koodi" required>
+      <div class="row"><button class="b" type="submit">Sisään</button><p class="msg" id="gate-msg" role="status"></p></div>
+    </form>
+  </section>
+
+  <div id="app" class="grid" hidden>
+    <div class="col">
+      <section class="sec">
+        <h2 id="ev-title">Haetaan kohdetta…</h2>
+        <p id="ev-desc" class="small"></p>
+        <div class="meta" id="ev-meta"></div>
+      </section>
+
+      <section class="sec" aria-labelledby="talli-h">
+        <h2 id="talli-h">Talli</h2>
+        <div id="cards" class="cards"></div>
+      </section>
+
+      <section class="sec" id="settle" hidden aria-labelledby="settle-h">
+        <h2 id="settle-h">Tilitys</h2>
+        <p class="small" id="settle-note"></p>
+        <ul class="pay" id="pay"></ul>
+        <div class="scroll"><table><thead><tr><th>Veikkaaja</th><th class="r">Panokset</th><th class="r">Saa potista</th><th class="r">Netto</th></tr></thead><tbody id="net"></tbody></table></div>
+      </section>
+
+      <section class="sec" aria-labelledby="bets-h">
+        <h2 id="bets-h">Lyödyt vedot</h2>
+        <div id="bets"></div>
+      </section>
+
+      <section class="sec" aria-labelledby="rules-h">
+        <h2 id="rules-h">Säännöt</h2>
+        <ul class="rules">
+          <li>Veikataan pelkkää voittajaa. Panos on 0,50 eurosta ylöspäin puolen euron välein.</li>
+          <li id="rule-max">Yhden veikkaajan panokset ovat yhteensä enintään 5 euroa. Summan saa jakaa usealle kaverille.</li>
+          <li>Kerroin on koko potti jaettuna kaverille lyödyillä euroilla. Mitä useampi veikkaa samaa, sitä pienempi kerroin.</li>
+          <li>Koko potti jaetaan voittajaa veikanneille panosten suhteessa. Jos kukaan ei osu, panokset palautuvat.</li>
+          <li>Rahaa ei liiku sivulla. Kisan jälkeen tilitys kertoo, kuka maksaa kenelle, ja maksut hoidetaan vaikka MobilePaylla.</li>
+        </ul>
+      </section>
+    </div>
+
+    <aside class="col side">
+      <section class="slip" aria-labelledby="slip-h">
+        <h2 id="slip-h">Vetokuponki</h2>
+        <p class="small" id="slip-closed" hidden>Vedonlyönti on sulkeutunut.</p>
+        <form id="slip-form" autocomplete="off">
+          <div class="field">
+            <label class="label" for="slip-who">Veikkaaja</label>
+            <select id="slip-who"></select>
+          </div>
+          <div class="field" id="pin-field" hidden>
+            <label class="label" for="slip-pin">PIN</label>
+            <input id="slip-pin" type="password" inputmode="numeric" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="label" for="slip-pick">Voittaja</label>
+            <select id="slip-pick"></select>
+          </div>
+          <div class="field">
+            <label class="label" for="slip-stake">Panos (€)</label>
+            <input id="slip-stake" type="number" inputmode="decimal" min="0.5" step="0.5" placeholder="2,00">
+            <div class="row">
+              <button type="button" class="ghost" data-set="1">1 €</button>
+              <button type="button" class="ghost" data-set="2">2 €</button>
+              <button type="button" class="ghost" data-set="max">Loput</button>
+            </div>
+          </div>
+          <div class="sum"><span>Käytettävissä</span><span class="num" id="slip-left">–</span></div>
+          <div class="sum"><span>Arvio voitosta</span><span class="num" id="slip-est">–</span></div>
+          <p class="small">Lopullinen kerroin lukittuu, kun vedonlyönti sulkeutuu. Lyötyä vetoa ei voi perua.</p>
+          <div class="row"><button class="b" id="slip-submit" type="submit">Lyö veto</button></div>
+        </form>
+        <p class="msg" id="slip-msg" role="status"></p>
+      </section>
+      <div class="row"><button type="button" class="ghost" id="refresh">Päivitä kertoimet</button><span class="small" id="stamp"></span></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var DEMO={ok:true,tapahtuma:{otsikko:"Hyrox: kuka kengittäjistä on maalissa ensin?",kuvaus:"Veikataan pelkkää voittajaa. Koko potti jaetaan oikein veikanneille.",tila:"auki",voittaja:"",maxPanos:5,sulkeutuu:null},
+  kilpailijat:[
+    {nimi:"Jamo",kuvaus:"Tallin varma ravuri. Lähtee aina liian kovaa ja kertoo maalissa, että se oli taktiikkaa.",kuva:""},
+    {nimi:"Harri",kuvaus:"Hiljainen kengittäjä. Ei puhu ennen kisaa mitään, ja juuri siksi häntä kannattaa pelätä.",kuva:""},
+    {nimi:"Antti",kuvaus:"Verryttelee pisimpään ja selittää parhaiten. Kisakunto on tänäkin vuonna kuulemma elämänsä paras.",kuva:""},
+    {nimi:"Janne",kuvaus:"Musta hevonen. Kukaan ei tiedä, onko treenannut, eikä hän aio kertoa.",kuva:""},
+    {nimi:"Ilkka",kuvaus:"Kokenut kilpahevonen. Tuntee jokaisen kaverin heikkoudet ja muistuttaa niistä mielellään.",kuva:""}],
+  veikkaajat:[{nimi:"Jamo",pin:false},{nimi:"Harri",pin:false},{nimi:"Antti",pin:false},{nimi:"Janne",pin:false},{nimi:"Ilkka",pin:false}],
+  vedot:[{aika:null,veikkaaja:"Harri",kohde:"Jamo",panos:3},{aika:null,veikkaaja:"Antti",kohde:"Antti",panos:5},{aika:null,veikkaaja:"Ilkka",kohde:"Janne",panos:2}]};
+
+var S={data:null,code:"",busy:false,sig:""};
+var $=function(id){return document.getElementById(id)};
+var eur=new Intl.NumberFormat("fi-FI",{style:"currency",currency:"EUR"});
+var of=new Intl.NumberFormat("fi-FI",{minimumFractionDigits:2,maximumFractionDigits:2});
+var df=new Intl.DateTimeFormat("fi-FI",{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"});
+function c(x){return Math.round(Number(x)*100)}
+function e(cents){return eur.format(cents/100)}
+function el(tag,attrs){
+  var n=document.createElement(tag),k,v,i;
+  if(attrs)for(k in attrs){v=attrs[k];if(v==null||v===false)continue;
+    if(k==="class")n.className=v;else if(k==="text")n.textContent=v;
+    else if(k.slice(0,2)==="on")n.addEventListener(k.slice(2),v);else n.setAttribute(k,v===true?"":v);}
+  for(i=2;i<arguments.length;i++){var ch=arguments[i];if(ch==null||ch===false)continue;
+    (Array.isArray(ch)?ch:[ch]).forEach(function(x){if(x!=null&&x!==false)n.append(x.nodeType?x:document.createTextNode(String(x)))});}
+  return n;
+}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(err){}return null}
+function say(id,t,err){var m=$(id);m.textContent=t||"";m.className="msg"+(err?" err":"")}
+function notice(t,warn){var n=$("notice");n.textContent=t||"";n.className="notice"+(warn?" warn":"");n.hidden=!t}
+
+/* Sama nollasummalaskenta kuin taulukon Koodi.gs:ssä. Kaikki sentteinä. */
+function laske(vedot,voittaja){
+  var per={},potti=0,osumat=0;
+  vedot.forEach(function(v){var s=c(v.panos),p=per[v.veikkaaja]||(per[v.veikkaaja]={nimi:v.veikkaaja,panos:0,osuma:0,voitto:0,netto:0});
+    p.panos+=s;potti+=s;if(v.kohde===voittaja){p.osuma+=s;osumat+=s}});
+  var lista=Object.keys(per).map(function(k){return per[k]});
+  if(osumat===0)lista.forEach(function(p){p.voitto=p.panos});
+  else{var jaettu=0,jako=lista.map(function(p){var t=p.osuma*potti/osumat;p.voitto=Math.floor(t+1e-9);jaettu+=p.voitto;return {p:p,yli:t-p.voitto}})
+      .sort(function(a,b){return b.yli-a.yli});
+    for(var i=0;i<potti-jaettu;i++)jako[i%jako.length].p.voitto++;}
+  lista.forEach(function(p){p.netto=p.voitto-p.panos});
+  var velat=lista.filter(function(p){return p.netto<0}).map(function(p){return {n:p.nimi,a:-p.netto}}).sort(function(a,b){return b.a-a.a});
+  var saam=lista.filter(function(p){return p.netto>0}).map(function(p){return {n:p.nimi,a:p.netto}}).sort(function(a,b){return b.a-a.a});
+  var siirrot=[],x=0,y=0;
+  while(x<velat.length&&y<saam.length){var m=Math.min(velat[x].a,saam[y].a);siirrot.push({maksaja:velat[x].n,saaja:saam[y].n,summa:m});
+    velat[x].a-=m;saam[y].a-=m;if(!velat[x].a)x++;if(!saam[y].a)y++;}
+  return {potti:potti,osumat:osumat,rivit:lista,siirrot:siirrot};
+}
+window.__laske=laske;
+
+function pools(d){var by={},tot=0,n={};d.vedot.forEach(function(v){var s=c(v.panos);tot+=s;by[v.kohde]=(by[v.kohde]||0)+s;n[v.kohde]=(n[v.kohde]||0)+1});return {tot:tot,by:by,n:n}}
+function used(d,who){return d.vedot.reduce(function(s,v){return s+(v.veikkaaja===who?c(v.panos):0)},0)}
+function imgSrc(k){return /^https:\/\//.test(k)?k:"kuvat/"+encodeURIComponent(k)}
+
+function render(){
+  var d=S.data;if(!d)return;
+  var ev=d.tapahtuma,P=pools(d),open=ev.tila==="auki",done=ev.tila==="ratkaistu";
+  $("ev-title").textContent=ev.otsikko||"Kengittäjäveto";$("ev-desc").textContent=ev.kuvaus||"";
+  var meta=$("ev-meta");meta.textContent="";
+  meta.append(el("span",{class:"pill"+(open?" open":""),text:open?"Auki":done?"Ratkennut":"Suljettu"}),
+    el("span",null,"Potti ",el("span",{class:"num",text:e(P.tot)})),
+    el("span",{text:d.vedot.length+(d.vedot.length===1?" veto":" vetoa")}));
+  if(open&&ev.sulkeutuu)meta.append(el("span",{text:"Sulkeutuu "+df.format(new Date(ev.sulkeutuu))}));
+  if(done)meta.append(el("span",null,"Voittaja: ",el("strong",{text:ev.voittaja})));
+  $("rule-max").textContent="Yhden veikkaajan panokset ovat yhteensä enintään "+of.format(ev.maxPanos)+" euroa. Summan saa jakaa usealle kaverille.";
+
+  var cards=$("cards");cards.textContent="";
+  if(!d.kilpailijat.length)cards.append(el("p",{class:"small",text:"Kilpailijoita ei ole vielä lisätty."}));
+  var pick=$("slip-pick").value;
+  d.kilpailijat.forEach(function(k){
+    var po=P.by[k.nimi]||0,cls="card"+(done?(k.nimi===ev.voittaja?" won":" lost"):(open&&pick===k.nimi?" sel":""));
+    var pic=el("div",{class:"pic","aria-hidden":"true"},k.nimi.charAt(0).toUpperCase());
+    if(k.kuva){var im=el("img",{alt:"",loading:"lazy"});im.onload=function(){pic.textContent="";pic.append(im)};im.src=imgSrc(k.kuva)}
+    cards.append(el("article",{class:cls},pic,el("div",{class:"body"},
+      el("h3",{text:k.nimi+(done&&k.nimi===ev.voittaja?" ✓":"")}),
+      k.kuvaus?el("p",{text:k.kuvaus}):null,
+      el("div",{class:"odds"},el("span",{class:"small"},"Veikattu ",el("span",{class:"num",text:e(po)})),el("span",{class:"tile",title:"Kerroin",text:po>0?of.format(P.tot/po):"–"})),
+      open?el("button",{type:"button",class:"ghost",onclick:function(){$("slip-pick").value=k.nimi;render();
+        if(window.matchMedia("(max-width:860px)").matches)$("slip-h").scrollIntoView({behavior:"smooth"})},text:"Veikkaa voittajaksi"}):null)));
+  });
+
+  var bets=$("bets");bets.textContent="";
+  if(!d.vedot.length)bets.append(el("p",{class:"small",text:"Yhtään vetoa ei ole vielä lyöty. Ensimmäinen veto määrää ensimmäiset kertoimet."}));
+  else bets.append(el("div",{class:"scroll"},el("table",null,el("thead",null,el("tr",null,el("th",{text:"Veikkaaja"}),el("th",{text:"Voittajaksi"}),el("th",{class:"r",text:"Panos"}))),
+    el("tbody",null,d.vedot.slice().reverse().map(function(v){return el("tr",null,el("td",{text:v.veikkaaja}),el("td",{text:v.kohde}),el("td",{class:"r num",text:e(c(v.panos))}))})))));
+
+  $("settle").hidden=!done;
+  if(done){
+    var r=laske(d.vedot,ev.voittaja);
+    $("settle-note").textContent=r.osumat?"Kerroin "+of.format(r.potti/r.osumat)+". Maksut hoidetaan suoraan kaverilta kaverille, vaikka MobilePaylla.":"Kukaan ei veikannut voittajaa, joten panokset palautuvat eikä kukaan maksa kenellekään.";
+    var pay=$("pay");pay.textContent="";
+    r.siirrot.forEach(function(s){pay.append(el("li",null,el("span",null,el("strong",{text:s.maksaja})," maksaa: ",el("strong",{text:s.saaja})),el("span",{class:"num",text:e(s.summa)})))});
+    var net=$("net");net.textContent="";
+    r.rivit.sort(function(a,b){return b.netto-a.netto}).forEach(function(p){net.append(el("tr",null,el("td",{text:p.nimi}),el("td",{class:"r num",text:e(p.panos)}),el("td",{class:"r num",text:e(p.voitto)}),
+      el("td",{class:"r num "+(p.netto>0?"pos":p.netto<0?"neg":""),text:(p.netto>0?"+":"")+e(p.netto)})))});
+  }
+  renderSlip(P);
+}
+function fill(sel,names,keep){var cur=sel.value||keep||"";sel.textContent="";names.forEach(function(n){sel.append(el("option",{value:n,text:n}))});if(names.indexOf(cur)>=0)sel.value=cur}
+function renderSlip(P){
+  var d=S.data,ev=d.tapahtuma,open=ev.tila==="auki";
+  var sig=JSON.stringify([d.veikkaajat,d.kilpailijat.map(function(k){return k.nimi})]);
+  if(sig!==S.sig){S.sig=sig;fill($("slip-who"),d.veikkaajat.map(function(v){return v.nimi}),ls("kv-me"));fill($("slip-pick"),d.kilpailijat.map(function(k){return k.nimi}))}
+  $("slip-form").hidden=!open;$("slip-closed").hidden=open;
+  if(!open)return;
+  var who=$("slip-who").value,pick=$("slip-pick").value,vk=d.veikkaajat.filter(function(v){return v.nimi===who})[0];
+  $("pin-field").hidden=!(vk&&vk.pin);
+  var left=Math.max(0,c(ev.maxPanos)-used(d,who)),st=c($("slip-stake").value||0);
+  $("slip-stake").max=left/100;
+  $("slip-left").textContent=who?e(left)+" / "+e(c(ev.maxPanos)):"–";
+  if(st>0&&pick){var est=st*(P.tot+st)/((P.by[pick]||0)+st);$("slip-est").textContent=e(Math.floor(est))+" (kerroin "+of.format(est/st)+")"}else $("slip-est").textContent="–";
+  var bad=st>0&&(st%50!==0||st>left);
+  $("slip-submit").disabled=S.busy||!who||!pick||st<50||bad;
+  if(st>left&&left>=0&&st>0)say("slip-msg",left?"Sinulla on käytettävissä enää "+e(left)+".":"Olet jo käyttänyt koko "+e(c(ev.maxPanos))+" panoksesi.",true);
+  else if(st>0&&st%50!==0)say("slip-msg","Panos puolen euron välein.",true);
+  else if($("slip-msg").classList.contains("err"))say("slip-msg","");
+}
+
+function show(d){S.data=d;$("gate").hidden=true;$("app").hidden=false;$("stamp").textContent="Päivitetty "+new Date().toLocaleTimeString("fi-FI",{hour:"2-digit",minute:"2-digit"});render()}
+function gate(msg){$("app").hidden=true;$("gate").hidden=false;say("gate-msg",msg||"",!!msg)}
+function load(quiet){
+  if(!API_URL){show(S.data||JSON.parse(JSON.stringify(DEMO)));return Promise.resolve()}
+  return fetch(API_URL+"?koodi="+encodeURIComponent(S.code),{redirect:"follow"}).then(function(r){return r.json()}).then(function(j){
+    if(j.ok){notice("");show(j)}else if(j.virhe==="koodi"){ls("kv-code",null);S.code="";gate("Koodi ei täsmää. Kokeile uudelleen.")}
+    else notice(j.viesti||"Tietojen haku ei onnistunut.",true);
+  }).catch(function(){if(!quiet||!S.data)notice("Kertoimia ei saatu haettua. Tarkista yhteys ja yritä uudelleen.",true)});
+}
+
+$("gate-form").addEventListener("submit",function(ev){ev.preventDefault();S.code=$("gate-code").value.trim();if(!S.code)return;ls("kv-code",S.code);say("gate-msg","Tarkistetaan…");load()});
+$("slip-who").addEventListener("change",function(){ls("kv-me",this.value);$("slip-pin").value="";render()});
+$("slip-pick").addEventListener("change",render);
+$("slip-stake").addEventListener("input",render);
+$("refresh").addEventListener("click",function(){load()});
+document.querySelectorAll("[data-set]").forEach(function(b){b.addEventListener("click",function(){
+  var a=b.getAttribute("data-set"),d=S.data,left=Math.max(0,c(d.tapahtuma.maxPanos)-used(d,$("slip-who").value));
+  $("slip-stake").value=a==="max"?left/100:Math.min(Number(a),left/100);render()})});
+$("slip-form").addEventListener("submit",function(ev){
+  ev.preventDefault();if(S.busy||!S.data)return;
+  var body={koodi:S.code,veikkaaja:$("slip-who").value,pin:$("slip-pin").value,kohde:$("slip-pick").value,panos:c($("slip-stake").value)/100};
+  if(!body.veikkaaja||!body.kohde||!(body.panos>0))return;
+  var okMsg="Veto kirjattu: "+body.veikkaaja+" veikkaa, että voittaja on "+body.kohde+", "+e(c(body.panos))+".";
+  if(!API_URL){S.data.vedot.push({aika:Date.now(),veikkaaja:body.veikkaaja,kohde:body.kohde,panos:body.panos});$("slip-stake").value="";say("slip-msg",okMsg+" (Esikatselu, ei tallennu.)");render();return}
+  S.busy=true;say("slip-msg","Kirjataan vetoa…");render();
+  fetch(API_URL,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)})
+    .then(function(r){return r.json()}).then(function(j){S.busy=false;
+      if(j.ok){$("slip-stake").value="";say("slip-msg",okMsg);show(j)}
+      else{say("slip-msg",j.viesti||"Vetoa ei voitu kirjata.",true);if(j.virhe==="koodi"){ls("kv-code",null);S.code="";gate("Koodi on vaihtunut. Anna uusi koodi.")}else load(true)}
+    }).catch(function(){S.busy=false;say("slip-msg","Yhteys katkesi. Paina Päivitä kertoimet ja tarkista listasta, menikö veto perille, ennen kuin yrität uudelleen.",true);render()});
+});
+
+if(!API_URL){notice("Esikatselu: taustataulukkoa ei ole vielä kytketty, joten näkyvät vedot ovat esimerkkejä eivätkä uudet tallennu.");load()}
+else{S.code=ls("kv-code")||"";if(S.code)load();else gate()}
+setInterval(function(){if(API_URL&&S.code&&S.data&&!S.busy&&document.visibilityState==="visible")load(true)},30000);
+})();
+</script>
+</body>
+</html>
