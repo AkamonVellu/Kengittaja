@@ -270,7 +270,7 @@ function render(){
     var po=P.by[k.nimi]||0,cls="card"+(done?(k.nimi===ev.voittaja?" won":" lost"):(open&&pick===k.nimi?" sel":""));
     var nl=k.kuvaus.indexOf("\n"),tt=nl>0?k.kuvaus.slice(0,nl).trim():"",ds=nl>0?k.kuvaus.slice(nl+1).trim():k.kuvaus;
     var pic=el("div",{class:"pic","aria-hidden":"true"},k.nimi.charAt(0).toUpperCase());
-    if(k.kuva){var im=el("img",{alt:"",loading:"lazy"});im.onload=function(){pic.textContent="";pic.append(im)};im.src=imgSrc(k.kuva)}
+    if(k.kuva){var im=el("img",{alt:""});im.onload=function(){pic.textContent="";pic.append(im)};im.src=imgSrc(k.kuva)}
     cards.append(el("article",{class:cls},pic,el("div",{class:"body"},
       el("h3",{text:k.nimi+(done&&k.nimi===ev.voittaja?" ✓":"")}),
       tt?el("div",{class:"title",text:tt}):null,
