@@ -228,22 +228,44 @@ function say(id,t,err){var m=$(id);m.textContent=t||"";m.className="msg"+(err?" 
 function notice(t,warn){var n=$("notice");n.textContent=t||"";n.className="notice"+(warn?" warn":"");n.hidden=!t}
 
 /* Sama nollasummalaskenta kuin taulukon Koodi.gs:ssä. Kaikki sentteinä. */
+/* Kuka maksaa kenelle: nettosummat ryhmitellään mahdollisimman moneen keskenään nollaan menevään joukkoon, jolloin maksuja tulee vähiten. */
+var siirtoMuisti={k:"",v:null};
+function siirrotMin(P){
+  var key=JSON.stringify(P.map(function(p){return [p.nimi,p.netto]}));
+  if(siirtoMuisti.k===key)return siirtoMuisti.v;
+  var n=P.length,ryhmat=[P.map(function(_,i){return i})];
+  if(n>1&&n<=22){
+    var N=1<<n,sum=new Int32Array(N),dp=new Int8Array(N),par=new Int8Array(N),m,i;
+    for(m=1;m<N;m++){var lb=31-Math.clz32(m&-m);sum[m]=sum[m&(m-1)]+P[lb].netto;var best=-1,bi=0;
+      for(i=0;i<n;i++)if(m>>i&1){var v=dp[m^(1<<i)];if(v>best){best=v;bi=i}}
+      dp[m]=best+(sum[m]===0?1:0);par[m]=bi;}
+    ryhmat=[];var cur=null;m=N-1;
+    while(m){if(sum[m]===0){cur=[];ryhmat.push(cur)}cur.push(par[m]);m^=1<<par[m];}
+  }
+  var out=[];
+  ryhmat.forEach(function(g){
+    var deb=[],cre=[];g.forEach(function(i){if(P[i].netto<0)deb.push({n:P[i].nimi,a:-P[i].netto});else if(P[i].netto>0)cre.push({n:P[i].nimi,a:P[i].netto})});
+    var jarj=function(a,b){return b.a-a.a||a.n.localeCompare(b.n,"fi")};
+    while(deb.length&&cre.length){deb.sort(jarj);cre.sort(jarj);var x=Math.min(deb[0].a,cre[0].a);out.push({maksaja:deb[0].n,saaja:cre[0].n,summa:x});
+      deb[0].a-=x;cre[0].a-=x;if(!deb[0].a)deb.shift();if(!cre[0].a)cre.shift();}
+  });
+  out.sort(function(a,b){return a.maksaja.localeCompare(b.maksaja,"fi")||b.summa-a.summa});
+  siirtoMuisti={k:key,v:out};return out;
+}
+function voittajat(v){return String(v||"").split(/\s*,\s*|\s*&\s*|\s+ja\s+/).map(function(x){return x.trim()}).filter(Boolean)}
+/* Tasatulos totopelin tapaan: potti jaetaan tasan voittajien kesken ja kukin osa sen voittajan veikkaajille panosten suhteessa. */
 function laske(vedot,voittaja){
-  var per={},potti=0,osumat=0;
-  vedot.forEach(function(v){var s=c(v.panos),p=per[v.veikkaaja]||(per[v.veikkaaja]={nimi:v.veikkaaja,panos:0,osuma:0,voitto:0,netto:0});
-    p.panos+=s;potti+=s;if(v.kohde===voittaja){p.osuma+=s;osumat+=s}});
-  var lista=Object.keys(per).map(function(k){return per[k]});
-  if(osumat===0)lista.forEach(function(p){p.voitto=p.panos});
-  else{var jaettu=0,jako=lista.map(function(p){var t=p.osuma*potti/osumat;p.voitto=Math.floor(t+1e-9);jaettu+=p.voitto;return {p:p,yli:t-p.voitto}})
-      .sort(function(a,b){return b.yli-a.yli});
+  var W=voittajat(voittaja),per={},potti=0,pool={};
+  vedot.forEach(function(v){var s=c(v.panos),p=per[v.veikkaaja]||(per[v.veikkaaja]={nimi:v.veikkaaja,panos:0,os:{},voitto:0,netto:0});
+    p.panos+=s;potti+=s;if(W.indexOf(v.kohde)>=0){p.os[v.kohde]=(p.os[v.kohde]||0)+s;pool[v.kohde]=(pool[v.kohde]||0)+s}});
+  var lista=Object.keys(per).map(function(k){return per[k]}),live=W.filter(function(w){return pool[w]>0});
+  if(!live.length)lista.forEach(function(p){p.voitto=p.panos});
+  else{var osuus=potti/live.length,jaettu=0,jako=lista.map(function(p){var t=0;live.forEach(function(w){t+=(p.os[w]||0)*osuus/pool[w]});
+      p.voitto=Math.floor(t+1e-9);jaettu+=p.voitto;return {p:p,yli:t-p.voitto}}).sort(function(a,b){return b.yli-a.yli});
     for(var i=0;i<potti-jaettu;i++)jako[i%jako.length].p.voitto++;}
   lista.forEach(function(p){p.netto=p.voitto-p.panos});
-  var velat=lista.filter(function(p){return p.netto<0}).map(function(p){return {n:p.nimi,a:-p.netto}}).sort(function(a,b){return b.a-a.a});
-  var saam=lista.filter(function(p){return p.netto>0}).map(function(p){return {n:p.nimi,a:p.netto}}).sort(function(a,b){return b.a-a.a});
-  var siirrot=[],x=0,y=0;
-  while(x<velat.length&&y<saam.length){var m=Math.min(velat[x].a,saam[y].a);siirrot.push({maksaja:velat[x].n,saaja:saam[y].n,summa:m});
-    velat[x].a-=m;saam[y].a-=m;if(!velat[x].a)x++;if(!saam[y].a)y++;}
-  return {potti:potti,osumat:osumat,rivit:lista,siirrot:siirrot};
+  var siirrot=siirrotMin(lista.filter(function(p){return p.netto!==0}));
+  return {potti:potti,osumat:live.length,voittajat:W,kertoimet:live.map(function(w){return {nimi:w,k:potti/live.length/pool[w]}}),rivit:lista,siirrot:siirrot};
 }
 window.__laske=laske;
 
@@ -253,26 +275,26 @@ function imgSrc(k){return /^https:\/\//.test(k)?k:"kuvat/"+encodeURIComponent(k)
 
 function render(){
   var d=S.data;if(!d)return;
-  var ev=d.tapahtuma,P=pools(d),open=ev.tila==="auki",done=ev.tila==="ratkaistu";
+  var ev=d.tapahtuma,P=pools(d),open=ev.tila==="auki",done=ev.tila==="ratkaistu",W=voittajat(ev.voittaja);
   $("ev-title").textContent=ev.otsikko||"Kengittäjäveto";$("ev-desc").textContent=ev.kuvaus||"";
   var meta=$("ev-meta");meta.textContent="";
   meta.append(el("span",{class:"pill"+(open?" open":""),text:open?"Auki":done?"Ratkennut":"Suljettu"}),
     el("span",null,"Potti ",el("span",{class:"num",text:e(P.tot)})),
     el("span",{text:d.vedot.length+(d.vedot.length===1?" veto":" vetoa")}));
   if(open&&ev.sulkeutuu)meta.append(el("span",{text:"Sulkeutuu "+df.format(new Date(ev.sulkeutuu))}));
-  if(done)meta.append(el("span",null,"Voittaja: ",el("strong",{text:ev.voittaja})));
+  if(done)meta.append(el("span",null,W.length>1?"Tasatulos, voittajat: ":"Voittaja: ",el("strong",{text:W.join(" ja ")})));
   $("rule-max").textContent="Yhden veikkaajan panokset ovat yhteensä enintään "+of.format(ev.maxPanos)+" euroa. Summan saa jakaa usealle kaverille.";
 
   var cards=$("cards");cards.textContent="";
   if(!d.kilpailijat.length)cards.append(el("p",{class:"small",text:"Kilpailijoita ei ole vielä lisätty."}));
   var pick=$("slip-pick").value;
   d.kilpailijat.forEach(function(k){
-    var po=P.by[k.nimi]||0,cls="card"+(done?(k.nimi===ev.voittaja?" won":" lost"):(open&&pick===k.nimi?" sel":""));
+    var po=P.by[k.nimi]||0,cls="card"+(done?(W.indexOf(k.nimi)>=0?" won":" lost"):(open&&pick===k.nimi?" sel":""));
     var nl=k.kuvaus.indexOf("\n"),tt=nl>0?k.kuvaus.slice(0,nl).trim():"",ds=nl>0?k.kuvaus.slice(nl+1).trim():k.kuvaus;
     var pic=el("div",{class:"pic","aria-hidden":"true"},k.nimi.charAt(0).toUpperCase());
     if(k.kuva){var im=el("img",{alt:""});im.onload=function(){pic.textContent="";pic.append(im)};im.src=imgSrc(k.kuva)}
     cards.append(el("article",{class:cls},pic,el("div",{class:"body"},
-      el("h3",{text:k.nimi+(done&&k.nimi===ev.voittaja?" ✓":"")}),
+      el("h3",{text:k.nimi+(done&&W.indexOf(k.nimi)>=0?" ✓":"")}),
       tt?el("div",{class:"title",text:tt}):null,
       ds?el("p",{text:ds}):null,
       el("div",{class:"odds"},el("span",{class:"small"},"Veikattu ",el("span",{class:"num",text:e(po)})),el("span",{class:"tile",title:"Kerroin",text:po>0?of.format(P.tot/po):"–"})),
@@ -288,7 +310,7 @@ function render(){
   $("settle").hidden=!done;
   if(done){
     var r=laske(d.vedot,ev.voittaja);
-    $("settle-note").textContent=r.osumat?"Kerroin "+of.format(r.potti/r.osumat)+". Maksut hoidetaan suoraan kaverilta kaverille, vaikka MobilePaylla.":"Kukaan ei veikannut voittajaa, joten panokset palautuvat eikä kukaan maksa kenellekään.";
+    $("settle-note").textContent=r.osumat?(W.length>1?"Tasatulos: potti jaetaan totopelin tapaan tasan voittajien kesken ja kukin osa sen voittajan veikkaajille. ":"")+(r.kertoimet.length>1?"Kertoimet: ":"Kerroin ")+r.kertoimet.map(function(x){return (r.kertoimet.length>1?x.nimi+" ":"")+of.format(x.k)}).join(", ")+". Maksut hoidetaan suoraan kaverilta kaverille, vaikka MobilePaylla.":"Kukaan ei veikannut voittajaa, joten panokset palautuvat eikä kukaan maksa kenellekään.";
     var pay=$("pay");pay.textContent="";
     r.siirrot.forEach(function(s){pay.append(el("li",null,el("span",null,el("strong",{text:s.maksaja})," maksaa: ",el("strong",{text:s.saaja})),el("span",{class:"num",text:e(s.summa)})))});
     var net=$("net");net.textContent="";
